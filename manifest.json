@@ -1,0 +1,65 @@
+{
+  "id": "voiden-sse",
+  "name": "Server-Sent Events",
+  "description": "Stream Server-Sent Events (text/event-stream) live from a REST request into a structured event viewer — timeline, event-type badges, pretty JSON, search and filters, pause, auto-reconnect with Last-Event-ID, and JSON/raw export.",
+  "version": "0.1.0",
+  "voidenVersion": ">=2.3.0",
+  "mainProcess": true,
+  "author": "Voiden Team",
+  "priority": 46,
+  "dependencies": {
+    "voiden-rest-api": "^1.0.0"
+  },
+  "readme": "Add the header Accept: text/event-stream to any REST request (or type /sse to insert one) and send it. Instead of waiting for the response to finish, Voiden opens the stream in the main process and shows each event as it arrives: receive time, event type, id and pretty-printed JSON data. Filter by text or event type, pause rendering while events keep buffering, follow the newest event, stop or reconnect (with Last-Event-ID), turn on auto-reconnect that honours the server's retry:, and export the log as JSON or as the raw stream. Event-stream responses that arrive buffered are parsed into an SSE Events section of the response panel.",
+  "capabilities": {
+    "blocks": {
+      "owns": ["sse-stream"],
+      "description": "Owns the read-only sse-stream response block that hosts the live viewer"
+    },
+    "requestPipeline": {
+      "buildHandler": true,
+      "responseHandler": true,
+      "streamingHandler": true,
+      "hooks": ["pre-processing"],
+      "description": "A pre-processing hook takes over REST requests with Accept: text/event-stream and streams them in the main process; the response handler opens the live viewer and parses buffered text/event-stream bodies"
+    },
+    "slashCommands": {
+      "groups": [
+        { "name": "sse", "commands": ["Insert SSE request"] }
+      ]
+    },
+    "commandPalette": {
+      "commands": ["SSE: Stop all streams"]
+    },
+    "panels": {
+      "responsePanel": {
+        "enabled": true,
+        "features": [
+          "Live event timeline with receive timestamps",
+          "Event-type badges and filters",
+          "Expandable pretty-printed JSON payloads",
+          "Connection status indicator",
+          "Pause/resume, follow, clear, copy and export"
+        ],
+        "description": "Live SSE viewer in the response panel, plus an SSE Events section for buffered event-stream responses"
+      }
+    },
+    "mainProcess": {
+      "description": "Opens and reads SSE connections with Node's fetch so events stream to the UI as they arrive; closes them all when the plugin unloads"
+    }
+  },
+  "features": [
+    "Live streaming for any REST request with Accept: text/event-stream — no new request syntax",
+    "/sse slash command inserts a ready-to-edit SSE request",
+    "Spec-compliant parser: event, data (multi-line), id, retry, comments, CRLF/LF/CR, BOM, chunk boundaries",
+    "Event timeline with receive time, offset from connect, type badge, id and data preview",
+    "Expandable, pretty-printed JSON payloads with per-event copy",
+    "Search by data/type/id and filter by event type",
+    "Pause rendering while events keep buffering; follow newest event",
+    "Stop, reconnect with Last-Event-ID, and optional auto-reconnect honouring retry:",
+    "Export the (filtered) log as JSON or the raw stream; copy events to the clipboard",
+    "Environment and runtime variables, auth, query/path params and cookies applied like normal requests",
+    "Multiple concurrent streams; re-sending from a tab replaces its previous stream",
+    "Buffered text/event-stream responses are parsed into an SSE Events section"
+  ]
+}

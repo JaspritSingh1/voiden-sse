@@ -1,0 +1,19 @@
+[
+  {
+    "version": "v0.1.0",
+    "date": "01/12/2026",
+    "title": "Initial Release",
+    "description": "Live Server-Sent Events streaming and a structured event viewer (issue #516).",
+    "changes": {
+      "Added": [
+        "REST requests with Accept: text/event-stream stream live instead of waiting for the response to finish.",
+        "/sse slash command that inserts an SSE request.",
+        "Event viewer with receive timestamps, event-type badges, ids and expandable pretty-printed JSON.",
+        "Search, event-type filters, pause/resume, follow newest, clear and per-event copy.",
+        "Stop, reconnect with Last-Event-ID and optional auto-reconnect that honours the server's retry:.",
+        "Export the event log as JSON or the raw stream.",
+        "Buffered text/event-stream responses are parsed into an SSE Events section of the response panel."
+      ]
+    }
+  }
+]

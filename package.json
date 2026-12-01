@@ -1,0 +1,31 @@
+{
+  "name": "@voiden/plugin-voiden-sse",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "Live Server-Sent Events (SSE) for Voiden: stream text/event-stream responses into a structured, searchable event viewer.",
+  "main": "./src/plugin.ts",
+  "scripts": {
+    "build": "node build.mjs && node build-main.mjs",
+    "build:main": "node build-main.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test tests/*.test.mjs",
+    "package": "node build.mjs && node build-main.mjs && cd dist && zip -q -j voiden-sse.zip manifest.json changelog.json voiden-sse.js voiden-sse-main.cjs",
+    "release": "node build.mjs && node build-main.mjs && node generate-manifest.mjs"
+  },
+  "peerDependencies": {
+    "@voiden/sdk": "1.0.10",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/react": "^18.2.0",
+    "@voiden/sdk": "1.0.10",
+    "esbuild": "^0.20.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.0.0",
+    "vite": "^5.0.0"
+  }
+}
