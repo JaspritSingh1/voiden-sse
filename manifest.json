@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "voidenVersion": ">=2.3.0",
   "mainProcess": true,
-  "author": "Voiden Team",
+  "author": "Jasprit Singh",
   "priority": 46,
   "dependencies": {
     "voiden-rest-api": "^1.0.0"

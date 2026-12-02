@@ -119,3 +119,7 @@ restart (or plugin reload).
   (the core request is cancelled before those stages).
 - Events are kept in memory per stream up to 5,000 (older ones are dropped) and the raw log up to 2 MB.
 - After an app restart a stored response document shows that its stream is gone; send the request again.
+
+## License
+
+MIT. See [LICENSE](./LICENSE).
