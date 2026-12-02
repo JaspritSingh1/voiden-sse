@@ -9,6 +9,7 @@
     "build": "node build.mjs && node build-main.mjs",
     "build:main": "node build-main.mjs",
     "typecheck": "tsc -p tsconfig.json",
+    "pretest": "node build.mjs && node build-main.mjs",
     "test": "node --test tests/*.test.mjs",
     "package": "node build.mjs && node build-main.mjs && cd dist && zip -q -j voiden-sse.zip manifest.json changelog.json voiden-sse.js voiden-sse-main.cjs",
     "release": "node build.mjs && node build-main.mjs && node generate-manifest.mjs"

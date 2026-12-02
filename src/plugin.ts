@@ -95,9 +95,13 @@ export default function createSsePlugin(context: CorePluginContext) {
     return { url, method: (state.method || 'GET').toUpperCase(), headers, body, autoReconnect: loadAutoReconnectPref() }
   }
 
+  let requestTabId: string | null = null
+
   /** pre-processing hook: take over requests that ask for text/event-stream. */
   const preProcessing = async (hookCtx: any) => {
     if (!active) return
+    // The REST handler clears the host's current tab id before ours runs, so remember it now.
+    try { requestTabId = (await ctx.response?.getCurrentTabId?.()) ?? null } catch { requestTabId = null }
     const state = hookCtx?.requestState
     if (!state || typeof state.url !== 'string') return
     // Converted REST state carries no protocolType; GraphQL/MCP states do.
@@ -174,7 +178,8 @@ export default function createSsePlugin(context: CorePluginContext) {
 
         // Fallback: a text/event-stream body that the core buffered to completion.
         let tabId: string | null = null
-        try { tabId = await ctx.response?.getCurrentTabId?.() } catch { tabId = null }
+        try { tabId = (await ctx.response?.getCurrentTabId?.()) ?? requestTabId } catch { tabId = requestTabId }
+        requestTabId = null
         if (!tabId) return
         const isRest = response?.protocol === 'rest' || response?.protocol === 'http' || response?.protocol === 'https'
         if (isRest && isEventStreamContentType(response.contentType) && typeof response.body === 'string') {

@@ -192,6 +192,7 @@ export function SseViewer({ streamId, toast, listHeight = 'min(60vh, 520px)' }: 
   const [expanded, setExpanded] = React.useState<Set<number>>(() => new Set())
   const [showHeaders, setShowHeaders] = React.useState(false)
   const listRef = React.useRef<HTMLDivElement>(null)
+  const lastTopRef = React.useRef(0)
 
   const allEvents = stream?.events ?? []
   const visibleSource = React.useMemo(
@@ -206,7 +207,10 @@ export function SseViewer({ streamId, toast, listHeight = 'min(60vh, 520px)' }: 
   React.useEffect(() => {
     if (!autoScroll || pausedAtSeq !== null) return
     const el = listRef.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el) {
+      el.scrollTop = el.scrollHeight
+      lastTopRef.current = el.scrollTop
+    }
   }, [rendered.length, rendered[rendered.length - 1]?.seq, autoScroll, pausedAtSeq])
 
   if (!stream) {
@@ -255,7 +259,7 @@ export function SseViewer({ streamId, toast, listHeight = 'min(60vh, 520px)' }: 
       <style>{SCOPED_CSS}</style>
 
       {/* Status bar */}
-      <div className="flex items-center gap-2" style={{ background: C.header, padding: '6px 8px', fontSize: 12, borderBottom: `1px solid ${C.line}` }}>
+      <div className="flex items-center gap-2" style={{ background: C.header, padding: '6px 8px', fontSize: 12, borderBottom: `1px solid ${C.line}`, flexWrap: 'wrap', rowGap: 2 }}>
         <span className={state === 'open' || state === 'connecting' || state === 'reconnecting' ? 'vsse-pulse' : undefined}
           style={{ width: 8, height: 8, borderRadius: 999, background: stateColor(state), flexShrink: 0 }} />
         <span style={{ fontWeight: 600, color: stateColor(state) }}>{live ? STATE_LABEL[state] : 'Buffered'}</span>
@@ -342,7 +346,9 @@ export function SseViewer({ streamId, toast, listHeight = 'min(60vh, 520px)' }: 
         onScroll={(e) => {
           const el = e.currentTarget
           const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-          if (!atBottom && autoScroll && el.scrollTop > 0) setAutoScroll(false)
+          // Only an upward move away from the bottom is the user leaving the live edge (Home key included).
+          if (!atBottom && autoScroll && el.scrollTop < lastTopRef.current) setAutoScroll(false)
+          lastTopRef.current = el.scrollTop
         }}>
         {stream.dropped > 0 && (
           <div style={{ padding: '3px 8px', fontSize: 11, color: C.muted }}>{stream.dropped} older events dropped to save memory (export keeps the raw stream).</div>

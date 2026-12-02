@@ -51,6 +51,7 @@ test('renderer bundle against a fake host', { skip: !existsSync(bundlePath) && '
   assert.equal(mod.__voiden_bundle_version__, 2)
   assert.equal(mod.__voiden_manifest__.id, 'voiden-sse')
 
+  let hostTabIdCleared = false
   const reg = { hooks: [], build: [], response: [], sections: [], slash: [], commands: [], extensions: [], opened: [] }
   const ctx = {
     registerVoidenExtension: (e) => reg.extensions.push(e),
@@ -63,7 +64,8 @@ test('renderer bundle against a fake host', { skip: !existsSync(bundlePath) && '
     registerCommand: (c) => reg.commands.push(c),
     unregisterVoidenExtension: () => {},
     openVoidenTab: async (title, doc, opts) => reg.opened.push({ title, doc, opts }),
-    response: { getCurrentTabId: async () => 'tab-1' },
+    // Like the real host: the REST handler clears the current tab id before later response handlers run.
+    response: { getCurrentTabId: async () => (hostTabIdCleared ? null : 'tab-1') },
     ui: { showToast: () => {} },
   }
   const plugin = mod.default(ctx)
@@ -148,6 +150,9 @@ test('renderer bundle against a fake host', { skip: !existsSync(bundlePath) && '
   // ── Buffered fallback for a completed text/event-stream response ───────
   const section = reg.sections[0]
   assert.equal(section.hasResults('tab-1'), false)
+  // the tab id is only readable up to pre-processing; the plugin must have remembered it there
+  await reg.hooks[0].h({ requestState: { url: 'http://h/s', method: 'GET', headers: [] }, cancel: () => {} })
+  hostTabIdCleared = true
   for (const h of reg.response) await h({ protocol: 'rest', contentType: 'text/event-stream; charset=utf-8', body: 'event: a\ndata: 1\n\ndata: {"x":2}\n\n', statusCode: 200, url: 'http://h/s', headers: [] })
   assert.equal(reg.opened.length, 1, 'buffered responses do not replace the REST view')
   assert.equal(section.hasResults('tab-1'), true)
@@ -155,6 +160,9 @@ test('renderer bundle against a fake host', { skip: !existsSync(bundlePath) && '
   assert.match(sectionHtml, /Buffered/)
   assert.match(sectionHtml, /2 events/)
   // a later non-SSE response on the same tab clears it
+  hostTabIdCleared = false
+  await reg.hooks[0].h({ requestState: { url: 'http://h/j', method: 'GET', headers: [] }, cancel: () => {} })
+  hostTabIdCleared = true
   for (const h of reg.response) await h({ protocol: 'rest', contentType: 'application/json', body: '{}' })
   assert.equal(section.hasResults('tab-1'), false)
 
