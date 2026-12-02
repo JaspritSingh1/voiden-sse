@@ -265,7 +265,7 @@ export function SseViewer({ streamId, toast, listHeight = 'min(60vh, 520px)' }: 
         <span className="font-mono shrink-0" style={{ color: C.muted, fontSize: 11 }}>{stream.request.method}</span>
         <span className="font-mono truncate flex-1" style={{ minWidth: 0, fontSize: 11 }} title={stream.request.url}>{stream.request.url}</span>
         <span className="shrink-0" style={{ color: C.muted, fontSize: 11 }}>
-          {status?.eventCount ?? allEvents.length} events
+          {(stream.dropped ?? 0) + allEvents.length} events
           {stream.comments > 0 ? ` · ${stream.comments} comments` : ''}
           {status && status.attempt > 1 ? ` · attempt ${status.attempt}` : ''}
         </span>
