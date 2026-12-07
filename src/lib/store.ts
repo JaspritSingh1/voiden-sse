@@ -7,7 +7,9 @@
  * useSyncExternalStore on a single stream cheaply.
  */
 
+import { answerText, createLlmState, reduceLlm, type LlmState } from './llm/reducer'
 import { parseSseText } from './sseParser'
+import { createDecoder, createNdjsonParser, type Transport } from './transport'
 import { PLUGIN_ID, type ConnectOptions, type SseEventRecord, type StreamDataBatch, type StreamStatus } from './types'
 
 export const MAX_EVENTS = 5000
@@ -26,6 +28,35 @@ export interface StreamView {
   rawTruncated: boolean
   comments: number
   createdAt: number
+  /** The answer so far, when the events are an LLM stream. */
+  llm: LlmState
+  /** The request is a generation call. */
+  llmRequest?: boolean
+  asserts?: ConnectOptions['asserts']
+  captures?: ConnectOptions['captures']
+  /** The .void file that sent the request. */
+  filePath?: string
+}
+
+function parseJson(data: string | undefined): unknown {
+  try { return JSON.parse(data ?? '') } catch { return data }
+}
+
+/** The values behind `stream.*` assertions and `{{$res.stream.*}}`. */
+export function streamFacts(view: StreamView): Record<string, unknown> {
+  const { llm, status, events } = view
+  const last = events.at(-1)
+  return {
+    ttft: llm.firstTokenAt === undefined ? undefined : llm.firstTokenAt - (status?.attemptStartedAt ?? status?.startedAt ?? view.createdAt),
+    max_gap: llm.maxGapMs,
+    finish_reason: llm.finish,
+    text: answerText(llm),
+    tokens: llm.outputTokens ?? llm.deltas,
+    usage: { input_tokens: llm.inputTokens, output_tokens: llm.outputTokens },
+    events: view.dropped + events.length,
+    reconnects: Math.max(0, (status?.attempt ?? 1) - 1),
+    last: { data: parseJson(last?.data), id: last?.id },
+  }
 }
 
 const channel = (name: string) => `ext:${PLUGIN_ID}:${name}`
@@ -103,6 +134,7 @@ const onData = (_e: unknown, batch: StreamDataBatch) =>
     ...appendEvents(s, batch.events),
     ...appendRaw(s, batch.raw),
     comments: s.comments + (batch.comments || 0),
+    llm: reduceLlm(s.llm, batch.events),
   }))
 
 export function attachListeners(): () => void {
@@ -137,13 +169,15 @@ function localStatus(view: StreamView, patch: Partial<StreamStatus>): StreamStat
   }
 }
 
-export async function startLive(streamId: string, tabId: string | null, options: ConnectOptions): Promise<void> {
-  if (tabId) {
-    const previous = liveByTab.get(tabId)
-    if (previous && previous !== streamId) void stopStream(previous)
-    liveByTab.set(tabId, streamId)
-    bufferedByTab.delete(tabId)
-  }
+/** Show this stream in a document tab, stopping the tab's previous one. */
+export function bindLiveTab(tabId: string, streamId: string) {
+  const previous = liveByTab.get(tabId)
+  if (previous && previous !== streamId) void stopStream(previous)
+  liveByTab.set(tabId, streamId)
+  bufferedByTab.delete(tabId)
+}
+
+export async function startLive(streamId: string, options: ConnectOptions): Promise<void> {
   const method = (options.method || 'GET').toUpperCase()
   const view: StreamView = {
     streamId,
@@ -156,6 +190,11 @@ export async function startLive(streamId: string, tabId: string | null, options:
     rawTruncated: false,
     comments: 0,
     createdAt: Date.now(),
+    llm: createLlmState(),
+    llmRequest: options.llm,
+    asserts: options.asserts,
+    captures: options.captures,
+    filePath: options.filePath,
   }
   view.status = localStatus(view, { autoReconnect: !!options.autoReconnect })
   streams.set(streamId, view)
@@ -179,10 +218,14 @@ export async function reconnectStream(streamId: string): Promise<void> {
     // The main process forgot it (app restarted / plugin reloaded): start it again from the saved request.
     const s = streams.get(streamId)
     if (!s) return
+    // A new main-process stream numbers events from 1 again.
+    const lastEventId = s.status?.lastEventId || s.events.at(-1)?.id || undefined
+    clearEvents(streamId)
+    update(streamId, () => ({ llm: createLlmState() }))
     await invoke('connect', streamId, {
       ...s.request,
       autoReconnect: s.status?.autoReconnect,
-      lastEventId: s.status?.lastEventId || s.events.at(-1)?.id || undefined,
+      lastEventId,
     }).catch(() => {})
   }
 }
@@ -194,7 +237,7 @@ export async function setAutoReconnect(streamId: string, autoReconnect: boolean)
 }
 
 export function clearEvents(streamId: string) {
-  update(streamId, () => ({ events: [], dropped: 0, raw: '', rawTruncated: false, comments: 0 }))
+  update(streamId, () => ({ events: [], dropped: 0, raw: '', rawTruncated: false, comments: 0, llm: { ...createLlmState(), partial: true } }))
 }
 
 export async function exportToFile(defaultName: string, content: string): Promise<{ success: boolean; path?: string; error?: string; canceled?: boolean }> {
@@ -205,25 +248,28 @@ export async function exportToFile(defaultName: string, content: string): Promis
   }
 }
 
-/** Register a completed (buffered) text/event-stream response for a document tab. */
-export function setBuffered(tabId: string, response: { url?: string; method?: string; body: string; statusCode?: number; statusMessage?: string; headers?: { key: string; value: string }[]; elapsedTime?: number }) {
-  const parsed = parseSseText(response.body)
+/** Register a completed (buffered) streaming response for a document tab. */
+export function setBuffered(tabId: string, response: { transport: Transport; url?: string; method?: string; body: string | Uint8Array; statusCode?: number; statusMessage?: string; headers?: { key: string; value: string }[]; elapsedTime?: number }) {
+  const { parsed, text } = parseBuffered(response.transport, response.body)
   const now = Date.now()
   const streamId = `buffered-${tabId}-${now.toString(36)}`
+  const records = parsed.events.map((e, i) => ({ seq: i + 1, ...e, receivedAt: now, attempt: 1 }))
   const view: StreamView = {
     streamId,
     mode: 'buffered',
     request: { url: response.url || '', method: response.method || 'GET', headers: {} },
     status: null,
-    events: parsed.events.slice(-MAX_EVENTS).map((e, i) => ({ seq: i + 1, ...e, receivedAt: now, attempt: 1 })),
+    events: records.slice(-MAX_EVENTS),
     dropped: Math.max(0, parsed.events.length - MAX_EVENTS),
-    raw: response.body.length > MAX_RAW_CHARS ? response.body.slice(-MAX_RAW_CHARS) : response.body,
-    rawTruncated: response.body.length > MAX_RAW_CHARS,
+    raw: text.length > MAX_RAW_CHARS ? text.slice(-MAX_RAW_CHARS) : text,
+    rawTruncated: text.length > MAX_RAW_CHARS,
     comments: parsed.comments.length,
     createdAt: now,
+    llm: reduceLlm(createLlmState(), records),
   }
   view.status = localStatus(view, {
     state: 'closed',
+    transport: response.transport as Transport,
     httpStatus: response.statusCode,
     statusText: response.statusMessage,
     headers: response.headers?.map((h) => [h.key, h.value] as [string, string]),
@@ -237,6 +283,26 @@ export function setBuffered(tabId: string, response: { url?: string; method?: st
   streams.set(streamId, view)
   bufferedByTab.set(tabId, streamId)
   emit()
+}
+
+function parseBuffered(transport: Transport, body: string | Uint8Array): { parsed: ReturnType<typeof parseSseText>; text: string } {
+  if (typeof body === 'string') return { parsed: transport === 'ndjson' ? parseNdjsonText(body) : parseSseText(body), text: body }
+  const events: ReturnType<typeof parseSseText>['events'] = []
+  let text = ''
+  const decoder = createDecoder(transport, { onEvent: (e) => events.push(e), onRaw: (t) => { text += t } })
+  try { decoder.feed(body); decoder.end() } catch (err: any) { text += `\n${err?.message ?? err}` }
+  return { parsed: { events, comments: [], retry: null }, text }
+}
+
+function parseNdjsonText(body: string): ReturnType<typeof parseSseText> {
+  const events: ReturnType<typeof parseSseText>['events'] = []
+  const parser = createNdjsonParser((data) => events.push({ type: 'message', data, id: '' }))
+  // The core pretty-prints a body that is a single JSON value; put it back on one line.
+  let whole: string | null = null
+  try { whole = JSON.stringify(JSON.parse(body)) } catch { /* several lines */ }
+  parser.feed(whole ?? body)
+  parser.end()
+  return { events, comments: [], retry: null }
 }
 
 export function clearBuffered(tabId: string | null | undefined) {

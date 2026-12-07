@@ -8,18 +8,6 @@ import type { SseEventRecord, StreamStatus } from './types'
 export interface HeaderRow { key: string; value: string; enabled?: boolean }
 export interface ParamRow { key: string; value: string; enabled?: boolean }
 
-/** True when the request asks for an event stream (enabled `Accept: text/event-stream`). */
-export function acceptsEventStream(headers: HeaderRow[] | undefined | null): boolean {
-  return (headers ?? []).some(
-    (h) => h && h.enabled !== false && String(h.key).trim().toLowerCase() === 'accept' && /text\/event-stream/i.test(String(h.value ?? '')),
-  )
-}
-
-/** True when a response is an event stream. */
-export function isEventStreamContentType(contentType: string | null | undefined): boolean {
-  return /text\/event-stream/i.test(contentType ?? '')
-}
-
 /** Same URL assembly as the core executor: query params appended, {path} params substituted, http:// default. */
 export function buildUrl(url: string, queryParams: ParamRow[] = [], pathParams: ParamRow[] = []): string {
   let out = url.trim()
@@ -70,6 +58,11 @@ export function formatOffset(ms: number): string {
   const m = Math.floor(ms / 60_000)
   const s = Math.floor((ms % 60_000) / 1000)
   return `+${m}m${String(s).padStart(2, '0')}s`
+}
+
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`
+  return `${(ms / 1000).toFixed(2)} s`
 }
 
 /** Distinct event types with counts, most frequent first. */

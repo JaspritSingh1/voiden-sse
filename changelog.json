@@ -1,5 +1,37 @@
 [
   {
+    "version": "v0.2.0",
+    "date": "07/12/2026",
+    "title": "LLM Streams",
+    "description": "Live LLM streams from multiple vendors, with NDJSON and AWS event stream transports.",
+    "changes": {
+      "Added": [
+        "NDJSON and AWS event stream transports next to SSE.",
+        "LLM streaming calls to known endpoints are streamed without an Accept header.",
+        "Stream formats for OpenAI (chat and Responses), Anthropic, Google Gemini, Meta Llama, Amazon Bedrock, Cohere v2 and Ollama.",
+        "/llm-openai, /llm-anthropic, /llm-gemini, /llm-bedrock, /llm-meta, /llm-cohere and /llm-ollama slash commands.",
+        "LLM Output panel with the joined answer, reasoning, tool calls, tokens and timing.",
+        "Interpret as selector, Raw view and gap badges.",
+        "stream.* assertions, checked in the viewer when a live stream ends.",
+        "{{$res.stream.*}} capture and request history for live streams.",
+        "Elapsed time, Stop and Replay in the status row, and the content type and view in the pipeline bar.",
+        "Timeline tick strip above the event list of live streams, marking stalls and reconnects.",
+        "Latest Event panel for non-LLM streams, with a trend line for a numeric field and stream counters.",
+        "Reconnected rows in the event list, with the Last-Event-ID sent.",
+        "Buffered NDJSON responses are parsed into the SSE Events section."
+      ],
+      "Changed": [
+        "Auto-reconnect starts off for LLM calls, so a generation is not run twice by accident."
+      ],
+      "Fixed": [
+        "The plugin failed to load with a missing commandPalette permission.",
+        "A sent request could stay on \"Executing request...\" while its stream ran unseen.",
+        "Requests the plugin cannot send correctly (signed auth, TLS, proxy, form or file bodies, unresolved variables) now use the normal sender.",
+        "Buffered AWS event stream responses are shown, and Amazon Titan answers are read."
+      ]
+    }
+  },
+  {
     "version": "v0.1.0",
     "date": "01/12/2026",
     "title": "Initial Release",

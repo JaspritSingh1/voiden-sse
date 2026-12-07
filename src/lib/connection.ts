@@ -1,7 +1,7 @@
 /**
- * SSE connection manager (main process).
+ * Stream connection manager (main process).
  *
- * Opens event-stream requests with Node's built-in fetch and reads the body
+ * Opens streaming requests (SSE, NDJSON, AWS event stream) with Node's built-in fetch and reads the body
  * incrementally, so events reach the UI as they arrive — unlike the app's core
  * HTTP path, which buffers the whole body. Several streams can run at once,
  * keyed by a caller-chosen id.
@@ -12,7 +12,8 @@
  * errors, a non event-stream response and 204 No Content end the stream for good.
  */
 
-import { createSseParser } from './sseParser'
+import { isBedrockStreamUrl } from './detect'
+import { createDecoder, transportFor } from './transport'
 import type { ConnectOptions, SseEventRecord, StreamState, StreamStatus } from './types'
 
 export interface ConnectionHandlers {
@@ -139,7 +140,7 @@ export class SseConnectionManager {
         this.cancelWork(s)
         this.setStatus(s, 'closed', { message: 'Auto-reconnect turned off' })
       } else {
-        this.setStatus(s, s.state, {})
+        this.amend(s, { autoReconnect: s.autoReconnect })
       }
     }
     return s.status
@@ -186,6 +187,13 @@ export class SseConnectionManager {
     }
   }
 
+  /** Update a field without moving `at` or dropping the message of a finished stream. */
+  private amend(s: Stream, patch: Partial<StreamStatus>) {
+    if (!s.status) return
+    s.status = { ...s.status, ...patch }
+    this.handlers.onStatus(s.status)
+  }
+
   private setStatus(s: Stream, state: StreamState, patch: Partial<StreamStatus>) {
     s.state = state
     const prev = s.status
@@ -196,6 +204,8 @@ export class SseConnectionManager {
       httpStatus: prev?.httpStatus,
       statusText: prev?.statusText,
       headers: prev?.headers,
+      transport: prev?.transport,
+      attemptStartedAt: prev?.attemptStartedAt,
       ...patch,
       state,
       attempt: s.attempt,
@@ -230,7 +240,7 @@ export class SseConnectionManager {
     s.attempt++
 
     const headers: Record<string, string> = { ...(s.opts.headers ?? {}) }
-    if (!hasHeader(headers, 'accept')) headers['Accept'] = 'text/event-stream'
+    if (!hasHeader(headers, 'accept')) headers['Accept'] = isBedrockStreamUrl(s.opts.url) ? 'application/vnd.amazon.eventstream' : 'text/event-stream'
     if (!hasHeader(headers, 'cache-control')) headers['Cache-Control'] = 'no-cache'
     if (s.lastEventId) {
       for (const k of Object.keys(headers)) if (k.toLowerCase() === 'last-event-id') delete headers[k]
@@ -244,6 +254,8 @@ export class SseConnectionManager {
       statusText: undefined,
       headers: undefined,
       errorBody: undefined,
+      transport: undefined,
+      attemptStartedAt: Date.now(),
     })
 
     let res: Response
@@ -278,13 +290,14 @@ export class SseConnectionManager {
       return
     }
     const contentType = res.headers.get('content-type') || ''
-    if (!/text\/event-stream/i.test(contentType)) {
+    const transport = transportFor(contentType)
+    if (!transport) {
       const errorBody = await readTextCapped(res)
       if (gen !== s.gen) return
       this.setStatus(s, 'error', {
         ...base,
         errorBody,
-        message: `Expected Content-Type text/event-stream, got ${contentType ? `"${contentType}"` : 'none'}`,
+        message: `Expected a streaming Content-Type (text/event-stream, NDJSON or AWS event stream), got ${contentType ? `"${contentType}"` : 'none'}`,
       })
       return
     }
@@ -293,10 +306,9 @@ export class SseConnectionManager {
       return
     }
 
-    this.setStatus(s, 'open', base)
+    this.setStatus(s, 'open', { ...base, transport })
 
-    const parser = createSseParser({
-      initialLastEventId: s.lastEventId,
+    const decoder = createDecoder(transport, {
       onEvent: (e) => {
         if (gen !== s.gen) return
         s.lastEventId = e.id
@@ -310,35 +322,27 @@ export class SseConnectionManager {
           attempt: s.attempt,
         })
       },
-      onRetry: (ms) => { s.retryMs = ms },
+      onRaw: (text) => { if (gen === s.gen) this.handlers.onRaw?.(s.id, text) },
+      onRetry: (ms) => { if (ms !== s.retryMs) { s.retryMs = ms; this.amend(s, { retryMs: ms }) } },
       onComment: (text) => { if (gen === s.gen) this.handlers.onComment?.(s.id, text) },
-    })
+    }, s.lastEventId)
 
-    const decoder = new TextDecoder('utf-8')
     const reader = res.body.getReader()
     try {
       for (;;) {
         const { done, value } = await reader.read()
         if (gen !== s.gen) return
         if (done) break
-        const text = decoder.decode(value, { stream: true })
-        if (!text) continue
-        this.handlers.onRaw?.(s.id, text)
-        parser.feed(text)
+        decoder.feed(value)
       }
-      const tail = decoder.decode()
-      if (tail) {
-        this.handlers.onRaw?.(s.id, tail)
-        parser.feed(tail)
-      }
-      parser.end()
+      decoder.end()
     } catch (err) {
       if (gen !== s.gen) return
-      s.lastEventId = parser.lastEventId
+      s.lastEventId = decoder.lastEventId
       return this.scheduleReconnectOrFail(s, gen, `Connection lost: ${errorMessage(err)}`, 'error')
     }
     if (gen !== s.gen) return
-    s.lastEventId = parser.lastEventId
+    s.lastEventId = decoder.lastEventId
     s.controller = null
     this.scheduleReconnectOrFail(s, gen, 'Server closed the stream', 'closed')
   }

@@ -1,16 +1,17 @@
 {
   "id": "voiden-sse",
   "name": "Server-Sent Events",
-  "description": "Stream Server-Sent Events (text/event-stream) live from a REST request into a structured event viewer — timeline, event-type badges, pretty JSON, search and filters, pause, auto-reconnect with Last-Event-ID, and JSON/raw export.",
-  "version": "0.1.0",
+  "description": "Stream Server-Sent Events, NDJSON and AWS event streams live from a REST request, with a joined LLM answer view for OpenAI, Anthropic, Google, Meta, Amazon, Cohere and Ollama, event timeline, search, filters and export.",
+  "version": "0.2.0",
   "voidenVersion": ">=2.3.0",
   "mainProcess": true,
+  "permissions": ["commandPalette"],
   "author": "JaspritSingh1",
   "priority": 46,
   "dependencies": {
     "voiden-rest-api": "^1.0.0"
   },
-  "readme": "Add the header Accept: text/event-stream to any REST request (or type /sse to insert one) and send it. Instead of waiting for the response to finish, Voiden opens the stream in the main process and shows each event as it arrives: receive time, event type, id and pretty-printed JSON data. Filter by text or event type, pause rendering while events keep buffering, follow the newest event, stop or reconnect (with Last-Event-ID), turn on auto-reconnect that honours the server's retry:, and export the log as JSON or as the raw stream. Event-stream responses that arrive buffered are parsed into an SSE Events section of the response panel.",
+  "readme": "Add the header Accept: text/event-stream to any REST request (or type /sse) and send it. Voiden opens the stream in the main process and shows each event as it arrives. NDJSON and AWS event streams work the same way. Streaming calls to known LLM endpoints are taken over without an Accept header (type /llm-openai, /llm-anthropic, /llm-gemini, /llm-bedrock, /llm-meta, /llm-cohere or /llm-ollama). An LLM Output panel joins the answer and shows reasoning, tool calls, tokens and timing. Auto-reconnect starts off for LLM calls. Filter, pause, follow, view raw text, reconnect and export. Buffered SSE and NDJSON responses are parsed into an SSE Events section. No live vendor API was tested. Bedrock needs a Bedrock API key as a bearer token.",
   "capabilities": {
     "blocks": {
       "owns": ["sse-stream"],
@@ -21,11 +22,12 @@
       "responseHandler": true,
       "streamingHandler": true,
       "hooks": ["pre-processing"],
-      "description": "A pre-processing hook takes over REST requests with Accept: text/event-stream and streams them in the main process; the response handler opens the live viewer and parses buffered text/event-stream bodies"
+      "description": "A pre-processing hook takes over REST requests with a streaming Accept header, and POSTs to known LLM streaming endpoints, and streams them in the main process; the response handler opens the live viewer and parses buffered SSE and NDJSON bodies"
     },
     "slashCommands": {
       "groups": [
-        { "name": "sse", "commands": ["Insert SSE request"] }
+        { "name": "sse", "commands": ["Insert SSE request"] },
+        { "name": "llm", "commands": ["OpenAI Stream", "Anthropic Stream", "Google Gemini Stream", "Amazon Bedrock Stream", "Meta Llama Stream", "Cohere Stream", "Ollama Stream"] }
       ]
     },
     "commandPalette": {
@@ -39,17 +41,25 @@
           "Event-type badges and filters",
           "Expandable pretty-printed JSON payloads",
           "Connection status indicator",
+          "LLM Output panel with joined answer, reasoning, tool calls and metrics",
+          "Interpret as, Raw view and gap badges",
           "Pause/resume, follow, clear, copy and export"
         ],
-        "description": "Live SSE viewer in the response panel, plus an SSE Events section for buffered event-stream responses"
+        "description": "Live stream viewer in the response panel, plus an SSE Events section for buffered SSE and NDJSON responses"
       }
     },
     "mainProcess": {
-      "description": "Opens and reads SSE connections with Node's fetch so events stream to the UI as they arrive; closes them all when the plugin unloads"
+      "description": "Opens and reads streaming connections with Node's fetch so events reach the UI as they arrive; closes them all when the plugin unloads"
     }
   },
   "features": [
-    "Live streaming for any REST request with Accept: text/event-stream — no new request syntax",
+    "Live streaming for any REST request with a streaming Accept header — no new request syntax",
+    "SSE, NDJSON and AWS event stream transports",
+    "LLM streaming calls recognised without an Accept header, with auto-reconnect off",
+    "Reads OpenAI, Anthropic, Google, Meta, Amazon Bedrock, Cohere and Ollama stream formats",
+    "/llm-openai, /llm-anthropic, /llm-gemini, /llm-bedrock, /llm-meta, /llm-cohere and /llm-ollama slash commands",
+    "LLM Output panel: joined answer, reasoning, tool calls, tokens and timing",
+    "Interpret as selector, Raw view and gap badges",
     "/sse slash command inserts a ready-to-edit SSE request",
     "Spec-compliant parser: event, data (multi-line), id, retry, comments, CRLF/LF/CR, BOM, chunk boundaries",
     "Event timeline with receive time, offset from connect, type badge, id and data preview",
@@ -60,6 +70,6 @@
     "Export the (filtered) log as JSON or the raw stream; copy events to the clipboard",
     "Environment and runtime variables, auth, query/path params and cookies applied like normal requests",
     "Multiple concurrent streams; re-sending from a tab replaces its previous stream",
-    "Buffered text/event-stream responses are parsed into an SSE Events section"
+    "Buffered SSE and NDJSON responses are parsed into an SSE Events section"
   ]
 }

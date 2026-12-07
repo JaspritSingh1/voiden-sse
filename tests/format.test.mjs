@@ -6,14 +6,6 @@ const lib = await load(['format', 'sseParser'])
 
 const ev = (seq, type, data, id = '') => ({ seq, type, data, id, receivedAt: 1700000000000 + seq, attempt: 1 })
 
-test('acceptsEventStream', () => {
-  assert.equal(lib.acceptsEventStream([{ key: 'Accept', value: 'text/event-stream', enabled: true }]), true)
-  assert.equal(lib.acceptsEventStream([{ key: ' accept ', value: 'application/json, text/event-stream' }]), true)
-  assert.equal(lib.acceptsEventStream([{ key: 'Accept', value: 'text/event-stream', enabled: false }]), false)
-  assert.equal(lib.acceptsEventStream([{ key: 'Accept', value: 'application/json' }]), false)
-  assert.equal(lib.acceptsEventStream(undefined), false)
-})
-
 test('buildUrl mirrors the core executor', () => {
   assert.equal(
     lib.buildUrl('api.test/users/{id}/events', [{ key: 'q', value: 'a b', enabled: true }, { key: 'off', value: '1', enabled: false }], [{ key: 'id', value: '4/2' }]),

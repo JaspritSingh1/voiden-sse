@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import http from 'node:http'
+import { awsEvent } from './aws.mjs'
 import { load } from './load.mjs'
 
 const { SseConnectionManager } = await load(['connection'])
@@ -158,7 +159,7 @@ test('wrong content type is an error', async () => {
   try {
     h.mgr.connect('j', { url: srv.url('/json') })
     await h.until(() => h.last()?.state === 'error')
-    assert.match(h.last().message, /Expected Content-Type text\/event-stream/)
+    assert.match(h.last().message, /Expected a streaming Content-Type/)
   } finally {
     h.mgr.closeAll()
     await srv.close()
@@ -301,4 +302,25 @@ test('rejects non-http URLs', () => {
   const h = harness()
   assert.throws(() => h.mgr.connect('w', { url: 'ws://localhost/x' }), /http\(s\)/)
   assert.throws(() => h.mgr.connect('w', { url: 'not a url' }), /Invalid URL/)
+})
+
+test('NDJSON and AWS event streams are read live', async () => {
+  const srv = await startServer({
+    '/nd': (req, res) => { res.writeHead(200, { 'Content-Type': 'application/x-ndjson' }); res.write('{"a":1}\n{"a":'); setTimeout(() => res.end('2}\n'), 20) },
+    '/model/m/converse-stream': (req, res) => { res.writeHead(200, { 'Content-Type': 'application/vnd.amazon.eventstream' }); res.end(awsEvent('messageStart', { role: 'assistant' })) },
+  })
+  const h = harness()
+  try {
+    h.mgr.connect('nd', { url: srv.url('/nd'), method: 'POST', body: '{}' })
+    await h.until(() => h.last()?.state === 'closed')
+    assert.equal(h.last().transport, 'ndjson')
+    assert.deepEqual(h.events.map((e) => e.data ?? e.event?.data), ['{"a":1}', '{"a":2}'])
+    h.mgr.connect('aws', { url: srv.url('/model/m/converse-stream'), method: 'POST', body: '{}' })
+    await h.until(() => h.statuses.some((s) => s.streamId === 'aws' && s.state === 'closed'))
+    assert.equal(srv.requests.at(-1).headers.accept, 'application/vnd.amazon.eventstream')
+    assert.equal(h.events.at(-1).type ?? h.events.at(-1).event?.type, 'messageStart')
+  } finally {
+    h.mgr.closeAll()
+    await srv.close()
+  }
 })

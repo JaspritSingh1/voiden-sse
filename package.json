@@ -1,9 +1,9 @@
 {
   "name": "@voiden/plugin-voiden-sse",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
-  "description": "Live Server-Sent Events (SSE) for Voiden: stream text/event-stream responses into a structured, searchable event viewer.",
+  "description": "Live Server-Sent Events and LLM streams for Voiden: SSE, NDJSON and AWS event stream in a searchable viewer with the joined answer.",
   "main": "./src/plugin.ts",
   "scripts": {
     "build": "node build.mjs && node build-main.mjs",

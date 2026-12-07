@@ -25,6 +25,11 @@ declare module 'lucide-react' {
 declare module '@/core/request-engine/runtimeVariables' {
   export const replaceProcessVariablesInText: ((text: string) => Promise<string>) | undefined
 }
+declare module '@/core/request-engine/stores/responseStore' {
+  export const useResponseStore:
+    | { getState(): { isLoading: boolean }; subscribe(listener: (state: { isLoading: boolean }) => void): () => void }
+    | undefined
+}
 declare module '@/core/request-engine/requestOrchestrator' {
   export const requestOrchestrator: { currentRequestOptions?: { filePath?: string } } | undefined
 }

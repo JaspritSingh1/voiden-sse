@@ -1,3 +1,6 @@
+import type { StreamAssertion, StreamCapture } from './streamAssertions'
+import type { Transport } from './transport'
+
 /** Types shared by the main process (connection manager) and the renderer (viewer). */
 
 export const PLUGIN_ID = 'voiden-sse'
@@ -11,6 +14,14 @@ export interface ConnectOptions {
   body?: string
   /** Reconnect when the server ends the stream or the network drops (EventSource behaviour). */
   autoReconnect?: boolean
+  /** A generation request: sending it again runs the model again. */
+  llm?: boolean
+  /** `stream.*` assertion rows the viewer checks when the stream ends. */
+  asserts?: StreamAssertion[]
+  /** `{{$res.stream.*}}` rows saved as variables when the stream ends. */
+  captures?: StreamCapture[]
+  /** The .void file that sent the request, for history. */
+  filePath?: string
   /** Initial reconnection delay; the server's `retry:` field overrides it. */
   retryMs?: number
   /** Sent as Last-Event-ID on the first request (resume a stream). */
@@ -37,6 +48,10 @@ export interface StreamStatus {
   /** Connection attempt number (1 = first connect). */
   attempt: number
   httpStatus?: number
+  /** Framing of the open response body. */
+  transport?: Transport
+  /** Epoch ms the current attempt sent its request. */
+  attemptStartedAt?: number
   statusText?: string
   /** Response headers of the current/last attempt. */
   headers?: [string, string][]
